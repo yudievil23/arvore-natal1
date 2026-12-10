@@ -289,6 +289,41 @@ const bolinhaGeo = new THREE.SphereGeometry(0.24, 32, 32);
 const capGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.09, 12);
 const capMat = new THREE.MeshStandardMaterial({ color: 0xf5c84c, metalness: 0.9, roughness: 0.2 });
 
+// ============================================================================
+// TELA ESFÉRICA INTERNA (EFEITO "BOLA DE CRISTAL" / ESFERA DIGITAL)
+// ----------------------------------------------------------------------------
+// A foto/vídeo NÃO vai na casca da bolinha (isso embrulhava a imagem ao
+// redor da esfera e distorcia tudo). Ela vai numa calota esférica menor,
+// DENTRO da bolinha de vidro, virada para fora da árvore:
+//  - a calota cobre a frente da bolinha (thetaLength ~109°, a borda fica
+//    levemente atrás da silhueta), então a imagem inteira aparece na
+//    frente, acompanhando a curvatura da esfera;
+//  - o UV é projetado no plano da tela (ortográfico): o centro da foto
+//    fica no centro da calota e as bordas curvam para trás — como uma
+//    TV curva / esfera digital, sem o "pinçamento" do UV esférico padrão;
+//  - por trás da tela há uma esfera escura (fundo), para a bolinha não
+//    ficar oca/transparente quando vista por trás durante a rotação.
+// ============================================================================
+const TELA_RAIO = 0.205;
+const TELA_ABERTURA = 1.9; // radianos a partir do polo (~109°)
+const telaGeo = new THREE.SphereGeometry(TELA_RAIO, 48, 32, 0, Math.PI * 2, 0, TELA_ABERTURA);
+telaGeo.rotateX(Math.PI / 2); // polo da calota (+Y) passa a apontar para +Z (frente da bolinha)
+{
+  // Projeção planar do UV: u/v vêm da posição x/y na face da tela.
+  const pos = telaGeo.attributes.position;
+  const uv = telaGeo.attributes.uv;
+  const meiaCorda = TELA_RAIO * Math.sin(TELA_ABERTURA);
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(
+      i,
+      0.5 + pos.getX(i) / (2 * meiaCorda),
+      0.5 + pos.getY(i) / (2 * meiaCorda)
+    );
+  }
+  uv.needsUpdate = true;
+}
+const fundoGeo = new THREE.SphereGeometry(0.19, 24, 24);
+
 const placedPositions = [];
 
 for (let id = 1; id <= 40; id++) {
@@ -312,10 +347,14 @@ for (let id = 1; id <= 40; id++) {
   placedPositions.push(pos.clone());
 
   const baseColor = bolinhaColors[id % bolinhaColors.length];
-  const mat = new THREE.MeshStandardMaterial({
+  // MeshPhysicalMaterial (com clearcoat): brilho de enfeite quando vazia
+  // e vidro colorido transparente quando há foto/vídeo dentro.
+  const mat = new THREE.MeshPhysicalMaterial({
     color: baseColor,
     roughness: 0.18,
-    metalness: 0.72
+    metalness: 0.72,
+    clearcoat: 1,
+    clearcoatRoughness: 0.12
   });
 
   const mesh = new THREE.Mesh(bolinhaGeo, mat);
@@ -327,6 +366,25 @@ for (let id = 1; id <= 40; id++) {
   const cap = new THREE.Mesh(capGeo, capMat);
   cap.position.y = 0.25;
   mesh.add(cap);
+
+  // Tela esférica interna + fundo escuro (efeito bola de cristal).
+  // Ficam escondidos até a bolinha receber foto/vídeo.
+  const fundo = new THREE.Mesh(
+    fundoGeo,
+    new THREE.MeshBasicMaterial({ color: 0x0a0f0d })
+  );
+  fundo.visible = false;
+  mesh.add(fundo);
+
+  const tela = new THREE.Mesh(
+    telaGeo,
+    new THREE.MeshBasicMaterial({ toneMapped: false })
+  );
+  tela.visible = false;
+  mesh.add(tela);
+
+  mesh.userData.fundo = fundo;
+  mesh.userData.tela = tela;
 
   // Orienta a frente da bolinha para fora da árvore (para fotos ficarem visíveis!)
   mesh.lookAt(pos.x * 2, pos.y, pos.z * 2);
@@ -419,30 +477,68 @@ giftConfigs.forEach((cfg, idx) => createGiftBox(idx + 1, cfg.pos, cfg.size, cfg.
 const textureLoader = new THREE.TextureLoader();
 textureLoader.setCrossOrigin('anonymous');
 
+function pararVideoDaBolinha(mesh) {
+  const video = mesh.userData.videoEl;
+  if (video) {
+    try { video.pause(); } catch (e) {}
+    video.removeAttribute('src');
+    try { video.load(); } catch (e) {}
+    mesh.userData.videoEl = null;
+  }
+}
+
 function aplicarMidiaNaBolinha3D(id, reg) {
   const mesh = state.bolinhasMeshes.find((m) => m.userData.id === id);
   if (!mesh) return;
 
+  const tela = mesh.userData.tela;
+  const fundo = mesh.userData.fundo;
+
   if (!reg || !reg.ocupada || !reg.media_url) {
-    // Restaura cor metálica original
+    // Restaura enfeite colorido original (sem tela)
+    pararVideoDaBolinha(mesh);
+    if (tela) { tela.visible = false; tela.material.map = null; tela.material.needsUpdate = true; }
+    if (fundo) fundo.visible = false;
     mesh.material.map = null;
     mesh.material.color.setHex(mesh.userData.baseColor);
     mesh.material.metalness = 0.72;
     mesh.material.roughness = 0.18;
+    mesh.material.transparent = false;
+    mesh.material.opacity = 1;
+    mesh.material.depthWrite = true;
+    mesh.material.clearcoatRoughness = 0.12;
     mesh.material.needsUpdate = true;
     return;
   }
 
+  // Com mídia: a casca vira vidro colorido e a foto/vídeo aparece na
+  // tela esférica interna (efeito bola de cristal / esfera digital).
+  pararVideoDaBolinha(mesh);
+  mesh.material.map = null;
+  mesh.material.color.setHex(mesh.userData.baseColor);
+  mesh.material.metalness = 0;
+  mesh.material.roughness = 0.06;
+  mesh.material.transparent = true;
+  mesh.material.opacity = 0.25;
+  mesh.material.depthWrite = false;
+  mesh.material.clearcoatRoughness = 0.05;
+  mesh.material.needsUpdate = true;
+  if (fundo) fundo.visible = true;
+
+  const colocarNaTela = (tex) => {
+    if (!tela || tela.userData.mediaUrl !== reg.media_url) return; // a bolinha trocou de mídia enquanto carregava
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tela.material.map = tex;
+    tela.material.needsUpdate = true;
+    tela.visible = true;
+  };
+
   if (reg.media_type === 'image') {
-    textureLoader.load(reg.media_url, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      mesh.material.map = tex;
-      mesh.material.color.setHex(0xffffff);
-      mesh.material.metalness = 0.12;
-      mesh.material.roughness = 0.35;
-      mesh.material.needsUpdate = true;
-    });
+    tela.userData.mediaUrl = reg.media_url;
+    textureLoader.load(reg.media_url, (tex) => colocarNaTela(tex));
   } else if (reg.media_type === 'video') {
+    tela.userData.mediaUrl = reg.media_url;
     const video = document.createElement('video');
     video.src = reg.media_url;
     video.crossOrigin = 'anonymous';
@@ -450,14 +546,10 @@ function aplicarMidiaNaBolinha3D(id, reg) {
     video.muted = true;
     video.playsInline = true;
     video.play().catch(() => {});
+    mesh.userData.videoEl = video;
 
     const videoTex = new THREE.VideoTexture(video);
-    videoTex.colorSpace = THREE.SRGBColorSpace;
-    mesh.material.map = videoTex;
-    mesh.material.color.setHex(0xffffff);
-    mesh.material.metalness = 0.1;
-    mesh.material.roughness = 0.35;
-    mesh.material.needsUpdate = true;
+    colocarNaTela(videoTex);
   }
 }
 

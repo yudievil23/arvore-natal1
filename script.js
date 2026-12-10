@@ -14,8 +14,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // botões de salvar mostram o aviso de configuração. Rode primeiro o
 // arquivo supabase_setup.sql no SQL Editor do Supabase (ver README.md).
 // ============================================================================
-const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
-const SUPABASE_ANON_KEY = 'SUA-CHAVE-ANON-PUBLICA';
+const SUPABASE_URL = 'https://dxhpqxxlpfkfascjmoho.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR4aHBxeHhscGZrZmFzY2ptb2hvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NDExNTIsImV4cCI6MjExMjUxNzE1Mn0.NmTk_fsBZMN_7WsmMBbw9LLv4iQOEQDIE2ixm9QtefA';
 
 let supabase = null;
 try {

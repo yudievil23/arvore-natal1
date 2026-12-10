@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#04110b" />
+  <!-- Caminhos relativos (style.css / script.js): funcionam na raiz do GitHub Pages e em subpasta de projeto (usuario.github.io/arvore-natal/) -->
+  <title>Árvore de Natal Interativa 3D</title>
+  
+  <!-- Fontes elegantes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Import Map para Three.js moderno -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- Tela de Carregamento -->
+  <div id="loader" class="loader-overlay">
+    <div class="loader-spinner"></div>
+    <p>Montando a Árvore de Natal 3D...</p>
+  </div>
+
+  <!-- Canvas 3D Principal -->
+  <main id="canvas-container" aria-label="Cena 3D da Árvore de Natal"></main>
+
+  <!-- HUD Superior Discreto -->
+  <header class="hud-top">
+    <div class="brand">
+      <h1>Árvore de Natal <span>3D</span></h1>
+      <p id="status-sync" class="sync-badge">● Sincronizado</p>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btn-toggle-rotacao" class="btn-glass" title="Pausar/Retomar rotação automática">
+        <span id="icon-rotacao">⏸</span> <span class="hide-mobile">Rotação</span>
+      </button>
+      <button id="btn-reset-camera" class="btn-glass" title="Centralizar árvore">
+        🎯 <span class="hide-mobile">Centralizar</span>
+      </button>
+      <button id="btn-ver-amigo" class="btn-gold">
+        🎁 Ver Amigo Secreto
+      </button>
+    </div>
+  </header>
+
+  <!-- Legenda Discreta Inferior -->
+  <footer class="hud-bottom">
+    <div class="counters">
+      <span>🎄 <strong id="count-bolinhas">0</strong>/40 Bolinhas</span>
+      <span class="sep">|</span>
+      <span>🎁 <strong id="count-presentes">0</strong>/12 Presentes</span>
+    </div>
+    <p class="hint">Arraste para girar 360° • Pinça/Scroll para zoom • Clique nas bolinhas ou caixas</p>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: BOLINHA INTERATIVA (UPLOAD / VISUALIZAÇÃO / SENHA)           -->
+  <!-- ===================================================================== -->
+  <div id="modal-bolinha" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="modal-close" data-close="modal-bolinha" aria-label="Fechar">&times;</button>
+      <div class="modal-header">
+        <span class="badge-natal">Bolinha #<span id="bolinha-numero">1</span></span>
+        <h2 id="bolinha-titulo">Personalizar Bolinha</h2>
+      </div>
+
+      <!-- Visualização Ampliada (quando já possui foto/vídeo) -->
+      <div id="bolinha-viewer" class="media-viewer hidden">
+        <div id="bolinha-media-container"></div>
+        <p class="media-author">Decorada por: <strong id="bolinha-autor-exibicao"></strong></p>
+        <div class="viewer-controls">
+          <button id="btn-abrir-edicao-bolinha" class="btn-outline">🔒 Editar ou Excluir (Senha)</button>
+        </div>
+      </div>
+
+      <!-- Formulário de Upload / Edição -->
+      <form id="form-bolinha" class="natal-form">
+        <div class="form-group">
+          <label for="bolinha-autor">Seu Nome ou Apelido</label>
+          <input type="text" id="bolinha-autor" placeholder="Ex: Yudi" maxlength="30" required />
+        </div>
+
+        <div class="form-group">
+          <label for="bolinha-arquivo">Foto ou Vídeo (JPG, PNG, WEBP, MP4 - máx. 15MB)</label>
+          <input type="file" id="bolinha-arquivo" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" />
+          <div id="preview-upload" class="upload-preview hidden"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="bolinha-senha" id="label-bolinha-senha">Crie uma Senha Individual</label>
+          <input type="password" id="bolinha-senha" placeholder="Mínimo 4 caracteres" minlength="4" required />
+          <small>Esta senha protege apenas esta bolinha contra alterações ou exclusões.</small>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" id="btn-salvar-bolinha" class="btn-red">Salvar na Árvore</button>
+          <button type="button" id="btn-excluir-bolinha" class="btn-danger hidden">Excluir Conteúdo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: CAIXA DE PRESENTE (CRIAR / WHATSAPP / ABRIR AMIGO SECRETO)   -->
+  <!-- ===================================================================== -->
+  <div id="modal-presente" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="modal-close" data-close="modal-presente" aria-label="Fechar">&times;</button>
+      <div class="modal-header">
+        <span class="badge-gold">Caixa de Presente #<span id="presente-numero">1</span></span>
+        <h2 id="presente-titulo">Amigo Secreto</h2>
+      </div>
+
+      <!-- Abas internas da caixa -->
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="tab-escrever">✍️ Deixar Mensagem</button>
+        <button type="button" class="tab-btn" data-tab="tab-abrir">🔓 Abrir com Senha</button>
+      </div>
+
+      <!-- ABA A: Escrever e Compartilhar no WhatsApp -->
+      <div id="tab-escrever" class="tab-content active">
+        <form id="form-presente" class="natal-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="presente-remetente">De (Seu Nome)</label>
+              <input type="text" id="presente-remetente" placeholder="Seu nome" maxlength="30" required />
+            </div>
+            <div class="form-group">
+              <label for="presente-destinatario">Para (Amigo Secreto)</label>
+              <input type="text" id="presente-destinatario" placeholder="Nome do amigo" maxlength="30" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="presente-mensagem">Mensagem de Natal</label>
+            <textarea id="presente-mensagem" rows="4" placeholder="Escreva uma mensagem especial..." maxlength="600" required></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="presente-senha">Senha da Caixa</label>
+              <input type="password" id="presente-senha" placeholder="Senha secreta" minlength="4" required />
+            </div>
+            <div class="form-group">
+              <label for="presente-whatsapp">WhatsApp do Amigo (opcional)</label>
+              <input type="tel" id="presente-whatsapp" placeholder="Ex: 5592999999999" />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn-red">Guardar Presente</button>
+            <button type="button" id="btn-whatsapp" class="btn-whatsapp hidden">📲 Enviar Senha no WhatsApp</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- ABA B: Destinatário Abrir Caixa -->
+      <div id="tab-abrir" class="tab-content hidden">
+        <form id="form-abrir-presente" class="natal-form">
+          <div class="form-group">
+            <label for="select-caixa-id">Número da Caixa de Presente</label>
+            <select id="select-caixa-id"></select>
+          </div>
+          <div class="form-group">
+            <label for="abrir-presente-senha">Digite a Senha Recebida</label>
+            <input type="password" id="abrir-presente-senha" placeholder="Senha do amigo secreto" required />
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn-gold">Abrir Presente</button>
+            <button type="button" id="btn-excluir-presente" class="btn-danger">Apagar Caixa (com senha)</button>
+          </div>
+        </form>
+
+        <!-- Cartão Revelado -->
+        <div id="carta-revelada" class="carta-natal hidden">
+          <p class="carta-topo">Para: <strong id="carta-para"></strong></p>
+          <blockquote id="carta-texto"></blockquote>
+          <p class="carta-rodape">Com carinho, <strong id="carta-de"></strong> 🎄</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificação Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

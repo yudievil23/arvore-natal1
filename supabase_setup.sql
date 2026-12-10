@@ -20,6 +20,9 @@
 
 -- 1. Extensão de criptografia (hash de senha com bcrypt)
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- As funcoes abaixo usam search_path = public, extensions, para que
+-- gen_salt()/crypt() do pgcrypto sejam encontradas mesmo quando a
+-- extensao esta instalada no schema "extensions" (padrao do Supabase).
 
 -- 2. Bucket público para fotos e vídeos das bolinhas (limite 15 MB)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -139,7 +142,7 @@ CREATE OR REPLACE FUNCTION public.salvar_bolinha(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_ocupada BOOLEAN;
@@ -178,7 +181,7 @@ CREATE OR REPLACE FUNCTION public.excluir_bolinha(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_hash TEXT;
@@ -218,7 +221,7 @@ CREATE OR REPLACE FUNCTION public.salvar_presente(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_ocupada BOOLEAN;
@@ -256,7 +259,7 @@ CREATE OR REPLACE FUNCTION public.ler_presente(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_reg public.presentes%ROWTYPE;
@@ -291,7 +294,7 @@ CREATE OR REPLACE FUNCTION public.excluir_presente(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_hash TEXT;
